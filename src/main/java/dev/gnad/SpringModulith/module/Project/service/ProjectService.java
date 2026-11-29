@@ -3,6 +3,9 @@ package dev.gnad.SpringModulith.module.Project.service;
 import dev.gnad.SpringModulith.common.api.exception.NotFoundException;
 import dev.gnad.SpringModulith.common.cache.constants.CacheName;
 import dev.gnad.SpringModulith.common.utility.filter.FilterCondition;
+import dev.gnad.SpringModulith.module.Collaboration.domain.Enum.ListPermission;
+import dev.gnad.SpringModulith.module.Collaboration.service.ListAccessService;
+import dev.gnad.SpringModulith.module.ToDoList.domain.entity.ToDoList;
 import dev.gnad.SpringModulith.common.utility.filter.FilterSpecification;
 import dev.gnad.SpringModulith.module.Project.domain.dto.CreateProjectDto;
 import dev.gnad.SpringModulith.module.Project.domain.dto.ProjectFilter;
@@ -34,13 +37,16 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ProjectMappedService projectMappedService;
+    private final ListAccessService listAccessService;
 
     public ProjectService(ProjectRepository projectRepository,
                           ApplicationEventPublisher applicationEventPublisher,
-                          ProjectMappedService projectMappedService) {
+                          ProjectMappedService projectMappedService,
+                          ListAccessService listAccessService) {
         this.projectRepository = projectRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.projectMappedService = projectMappedService;
+        this.listAccessService = listAccessService;
     }
 
     public ProjectResponseDto create(CreateProjectDto createProjectDto,
@@ -52,15 +58,22 @@ public class ProjectService {
         );
     }
 
-    @Cacheable(key = "#id")
+    /**
+     * Readable by the owner and by active members. Not cached: a cache keyed only
+     * by the project id would return it without the access check.
+     */
     public ProjectResponseDto findById(Integer id ,
                                        Integer userId){
-        return this.projectMappedService.toResponse(
-                this.projectRepository.findByIdAndUser_Id(id, userId).
-                        orElseThrow(()->
-                                new NotFoundException("Project not found")
-                        )
-        );
+        ToDoList list;
+        try {
+            list = this.listAccessService.require(id, userId, ListPermission.VIEW);
+        } catch (NotFoundException e) {
+            throw new NotFoundException("Project not found");
+        }
+        if (!(list instanceof Project project)) {
+            throw new NotFoundException("Project not found");
+        }
+        return this.projectMappedService.toResponse(project);
     }
 
     public Page<ProjectResponseDto> findByUserId(Integer userId,

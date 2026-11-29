@@ -2,7 +2,6 @@ package dev.gnad.SpringModulith.module.ToDoList.domain.dto;
 
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -15,6 +14,9 @@ public record CreateToDoDto(
         String topic,
 
         @NotNull
-        LocalDateTime startTime
+        LocalDateTime startTime,
+
+        /** Optional; true hides the list from schedule viewers. */
+        Boolean isPrivate
 ){
 }

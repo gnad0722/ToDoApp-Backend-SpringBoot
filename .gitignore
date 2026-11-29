@@ -35,3 +35,6 @@ build/
 
 ## Firebase Clouding ##
 src/main/resources/firebase/*.json
+
+## Local secrets (see .env.example) ##
+.env

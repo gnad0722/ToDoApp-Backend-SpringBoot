@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 public record UpdateToDoDto(
         String topic,
-        LocalDateTime startTime
+        LocalDateTime startTime,
+        Boolean isPrivate
 ) {
 }

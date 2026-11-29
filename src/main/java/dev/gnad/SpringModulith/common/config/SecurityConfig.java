@@ -74,7 +74,12 @@ public class SecurityConfig {
                                     "/api/auth/reset-password",
                                     "/swagger-ui.html",
                                     "/swagger-ui/**",
-                                    "/v3/api-docs/**"
+                                    "/v3/api-docs/**",
+                                    // WebSocket handshake: the JWT is checked on the STOMP CONNECT frame
+                                    // (StompAuthChannelInterceptor), because browsers cannot set headers here.
+                                    "/ws",
+                                    "/ws/**",
+                                    "/ws-sockjs/**"
                             ).permitAll()
                             .anyRequest().authenticated()
                     )

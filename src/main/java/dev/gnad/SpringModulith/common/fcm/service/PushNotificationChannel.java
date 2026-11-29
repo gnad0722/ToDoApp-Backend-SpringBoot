@@ -8,6 +8,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Service
 public class PushNotificationChannel implements NotificationChannel {
 
@@ -40,21 +43,37 @@ public class PushNotificationChannel implements NotificationChannel {
 
     /** Send the same notification to every device of a user. */
     public void sendToUser(Integer userId,String body , String title) {
+        sendToUser(userId, body, title, Map.of());
+    }
+
+    /** Send the same notification, with extra data for the app, to every device of a user. */
+    public void sendToUser(Integer userId, String body, String title, Map<String, String> data) {
         for (DeviceToken device : tokens.findByUserId(userId)) {
-            deliveryMessage(device.getToken(), body,title);
+            deliveryMessage(device.getToken(), body, title, data);
         }
     }
 
     /** Send one notification to one device. */
     @Override
     public void deliveryMessage(String token, String body, String title) {
+        deliveryMessage(token, body, title, Map.of());
+    }
+
+    /**
+     * Send one notification to one device. {@code data} is read by the app code
+     * (strings only); "screen" defaults to "todo-list".
+     */
+    public void deliveryMessage(String token, String body, String title, Map<String, String> data) {
+        Map<String, String> payload = new HashMap<>(data == null ? Map.of() : data);
+        payload.putIfAbsent("screen", "todo-list");
+
         Message message = Message.builder()
                 .setToken(token)                        // WHO: the device address
                 .setNotification(Notification.builder() // WHAT the OS shows automatically
                         .setTitle(title)
                         .setBody(body)
                         .build())
-                .putData("screen", "todo-list")         // extra data your app code can read (strings only)
+                .putAllData(payload)                    // extra data your app code can read (strings only)
                 .build();
 
         try {

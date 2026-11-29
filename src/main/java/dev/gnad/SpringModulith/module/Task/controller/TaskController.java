@@ -5,6 +5,7 @@ import dev.gnad.SpringModulith.common.api.response.PageResponse;
 import dev.gnad.SpringModulith.common.provider.CurrentUserProvider;
 import dev.gnad.SpringModulith.common.utility.filter.FilterCondition;
 import dev.gnad.SpringModulith.common.utility.filter.FilterSpecification;
+import dev.gnad.SpringModulith.module.Collaboration.domain.dto.CollaborationDtos.AssignTaskDto;
 import dev.gnad.SpringModulith.module.Task.domain.dto.CreateTaskDto;
 import dev.gnad.SpringModulith.module.Task.domain.dto.UpdateTaskDto;
 import dev.gnad.SpringModulith.module.Task.domain.dto.TaskDto;
@@ -37,15 +38,50 @@ public class TaskController {
 
     @GetMapping("/{id}")
     public ResponseEntity <ApiResponse<TaskDto>> findById(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable("id") Integer id)
     {
 
-             TaskDto response= this.taskService.findById(id);
+             TaskDto response= this.taskService.findById(id, CurrentUserProvider.getUserId(jwt));
              return ResponseEntity.ok(
                      ApiResponse.success(
                              response,
                              "Task retrieved successfully")
              );
+    }
+
+    /** Tasks assigned to the current user across all lists they can access. */
+    @GetMapping("/assigned-to-me")
+    public ResponseEntity<ApiResponse<PageResponse<TaskDto>>> findAssignedToMe(
+            @AuthenticationPrincipal Jwt jwt,
+            Pageable pageable)
+    {
+        PageResponse<TaskDto> response = PageResponse.from(
+                this.taskService.findAssignedTo(CurrentUserProvider.getUserId(jwt), pageable),
+                Function.identity());
+        return ResponseEntity.ok(
+                ApiResponse.success(response, "Assigned tasks retrieved successfully"));
+    }
+
+    @PostMapping("/{id}/claim")
+    public ResponseEntity<ApiResponse<TaskDto>> claim(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("id") Integer id)
+    {
+        TaskDto response = this.taskService.claim(id, CurrentUserProvider.getUserId(jwt));
+        return ResponseEntity.ok(ApiResponse.success(response, "Task claimed successfully"));
+    }
+
+    /** Body {"userId": 12} assigns the task; {"userId": null} unassigns it. */
+    @PutMapping("/{id}/assignee")
+    public ResponseEntity<ApiResponse<TaskDto>> assign(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("id") Integer id,
+            @RequestBody AssignTaskDto request)
+    {
+        TaskDto response = this.taskService.assign(
+                id, CurrentUserProvider.getUserId(jwt), request == null ? null : request.userId());
+        return ResponseEntity.ok(ApiResponse.success(response, "Task assignee updated successfully"));
     }
 
     @PostMapping()
@@ -66,13 +102,15 @@ public class TaskController {
 
     @GetMapping("/todo/{id}")
     public ResponseEntity<ApiResponse<PageResponse<TaskDto>>> findByToDoId(
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) List<String> filters,
             @PathVariable("id") Integer toDoId,
             Pageable pageable)
     {
             List<FilterCondition>  conditions = FilterSpecification.parseFilters(filters);
 
-            Page<TaskDto> tasks = this.taskService.findByToDoId(toDoId, pageable, conditions);
+            Page<TaskDto> tasks = this.taskService.findByToDoId(
+                    toDoId, CurrentUserProvider.getUserId(jwt), pageable, conditions);
 
             PageResponse<TaskDto> response = PageResponse.from(tasks, Function.identity());
             return ResponseEntity.ok(
