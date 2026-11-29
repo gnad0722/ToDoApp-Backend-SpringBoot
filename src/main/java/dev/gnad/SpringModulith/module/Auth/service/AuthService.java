@@ -19,6 +19,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+
 @Service
 public class AuthService {
     private final UserRepository userRepository;
@@ -152,6 +156,30 @@ public class AuthService {
 
     public UserResponseDto findById(Integer id){
         return this.userMappedService.toResponse(this.getReference(id));
+    }
+
+    /** Exact, case-insensitive email lookup used to find people to add as friends. */
+    public Optional<User> findByEmail(String email){
+        if (email == null) {
+            return Optional.empty();
+        }
+        return this.userRepository.findByEmailIgnoreCase(email.trim());
+    }
+
+    /** Public profile (id, username, email) of several users at once, keyed by id. */
+    public Map<Integer, UserSummaryDto> findSummaries(Collection<Integer> ids){
+        if (ids == null || ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Integer, UserSummaryDto> result = new java.util.HashMap<>();
+        for (User user : this.userRepository.findAllById(new java.util.HashSet<>(ids))) {
+            result.put(user.getId(), UserSummaryDto.from(user));
+        }
+        return result;
+    }
+
+    public UserSummaryDto findSummary(Integer id){
+        return UserSummaryDto.from(this.getReference(id));
     }
 
 

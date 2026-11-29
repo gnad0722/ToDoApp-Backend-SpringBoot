@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class NotificationService {
@@ -49,18 +51,50 @@ public class NotificationService {
      * the notification; the stored message is still available in-app.
      */
     public NotificationResponseDto notify(Integer userId, MessageType type, String resourceName) {
-        MessageContent content = NotficationMessageFactory.create(type, resourceName);
+        return this.notify(userId, type, resourceName, null, Map.of());
+    }
+
+    /**
+     * Same as {@link #notify(Integer, MessageType, String)}, with the name of the
+     * user who caused the event and extra FCM data (e.g. screen=chat, listId=12)
+     * so the app can open the right screen when the push is tapped.
+     */
+    public NotificationResponseDto notify(Integer userId,
+                                          MessageType type,
+                                          String resourceName,
+                                          String actorName,
+                                          Map<String, String> data) {
+        MessageContent content = NotficationMessageFactory.create(type, resourceName, actorName);
 
         Notification notification = this.notificationRepository.save(
                 new Notification(userId, type, content.title(), content.body()));
 
+        this.pushSafely(userId, type, content, data);
+
+        return NotificationResponseDto.from(notification);
+    }
+
+    /**
+     * Pushes to the user's devices without storing a notification. Used for chat
+     * messages, which would otherwise flood the notification list.
+     */
+    public void push(Integer userId,
+                     MessageType type,
+                     String resourceName,
+                     String actorName,
+                     Map<String, String> data) {
+        MessageContent content = NotficationMessageFactory.create(type, resourceName, actorName);
+        this.pushSafely(userId, type, content, data);
+    }
+
+    private void pushSafely(Integer userId, MessageType type, MessageContent content, Map<String, String> data) {
+        Map<String, String> payload = new HashMap<>(data == null ? Map.of() : data);
+        payload.putIfAbsent("type", type.name());
         try {
-            this.sendFcmMessage(userId, content.body(), content.title());
+            this.pushNotificationChannel.sendToUser(userId, content.body(), content.title(), payload);
         } catch (Exception e) {
             log.warn("Push notification failed for user {} ({})", userId, type, e);
         }
-
-        return NotificationResponseDto.from(notification);
     }
 
     /** The five most recent notifications of the user, newest first. */

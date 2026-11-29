@@ -38,6 +38,61 @@ public class Task extends BaseEntity {
     @Column(nullable = false)
     private boolean isDone = false;
 
+    // ---- Collaboration (all nullable so existing rows stay valid) ----
+
+    /** Member responsible for the task; null = unassigned. */
+    private Integer assigneeId;
+
+    /** Who assigned the task (notified when it is completed). */
+    private Integer assignedById;
+
+    /** Who created the task; null for tasks created before collaboration existed. */
+    private Integer createdById;
+
+    private Integer completedById;
+
+    private LocalDateTime completedAt;
+
+    public Integer getAssigneeId() {
+        return assigneeId;
+    }
+
+    public void setAssigneeId(Integer assigneeId) {
+        this.assigneeId = assigneeId;
+    }
+
+    public Integer getAssignedById() {
+        return assignedById;
+    }
+
+    public void setAssignedById(Integer assignedById) {
+        this.assignedById = assignedById;
+    }
+
+    public Integer getCreatedById() {
+        return createdById;
+    }
+
+    public void setCreatedById(Integer createdById) {
+        this.createdById = createdById;
+    }
+
+    public Integer getCompletedById() {
+        return completedById;
+    }
+
+    public void setCompletedById(Integer completedById) {
+        this.completedById = completedById;
+    }
+
+    public LocalDateTime getCompletedAt() {
+        return completedAt;
+    }
+
+    public void setCompletedAt(LocalDateTime completedAt) {
+        this.completedAt = completedAt;
+    }
+
     @OneToOne(
             mappedBy = "task",
             cascade = CascadeType.ALL,

@@ -53,6 +53,21 @@ public class ToDoList extends BaseEntity {
     @Column(nullable = false)
     private LocalDateTime startTime = LocalDateTime.now();
 
+    /**
+     * A private list is never shown to schedule viewers, even when the owner
+     * shares "ALL" lists. The column default lets ddl-auto add it to existing rows.
+     */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean isPrivate = false;
+
+    public boolean isPrivate() {
+        return isPrivate;
+    }
+
+    public void setPrivate(boolean isPrivate) {
+        this.isPrivate = isPrivate;
+    }
+
     public String getTopic() {
         return topic;
     }

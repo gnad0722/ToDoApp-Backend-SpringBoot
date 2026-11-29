@@ -1,10 +1,6 @@
 package dev.gnad.SpringModulith.module.ToDoList.domain.dto;
 
-import dev.gnad.SpringModulith.module.Task.domain.dto.TaskDto;
-import dev.gnad.SpringModulith.module.Task.domain.entity.Task;
-
 import java.time.LocalDateTime;
-import java.util.List;
 
 public record ToDoResponseDto(
     Integer id,
@@ -13,6 +9,8 @@ public record ToDoResponseDto(
     Integer numTask,
     Integer numCompleteTask,
     LocalDateTime createdAt,
-    LocalDateTime lastModifiedAt
+    LocalDateTime lastModifiedAt,
+    Integer ownerId,
+    boolean isPrivate
 ) {
 }

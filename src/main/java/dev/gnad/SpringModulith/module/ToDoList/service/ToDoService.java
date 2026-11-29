@@ -15,13 +15,17 @@ import dev.gnad.SpringModulith.module.ToDoList.domain.entity.ToDoList;
 import dev.gnad.SpringModulith.module.ToDoList.internal.repository.ToDoRepository;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
+import dev.gnad.SpringModulith.module.Collaboration.domain.Enum.ActivityType;
+import dev.gnad.SpringModulith.module.Collaboration.domain.Enum.ListPermission;
+import dev.gnad.SpringModulith.module.Collaboration.service.ActivityService;
+import dev.gnad.SpringModulith.module.Collaboration.service.ListAccessService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
 
 /*
@@ -38,17 +42,33 @@ public class ToDoService {
     private final ToDoMappedService toDoMappedService;
     private final ScheduleService scheduleService;
     private final NotificationService notificationService;
+    private final ListAccessService listAccessService;
+    private final ActivityService activityService;
 
     public ToDoService(ToDoRepository toDoRepository,
                        ApplicationEventPublisher publisher,
                        ToDoMappedService toDoMappedService,
                        ScheduleService scheduleService,
-                       NotificationService notificationService){
+                       NotificationService notificationService,
+                       ListAccessService listAccessService,
+                       ActivityService activityService){
         this.publisher = publisher;
         this.toDoRepository = toDoRepository;
         this.toDoMappedService = toDoMappedService;
         this.scheduleService = scheduleService;
         this.notificationService = notificationService;
+        this.listAccessService = listAccessService;
+        this.activityService = activityService;
+    }
+
+    /** Lists among {@code ids} that belong to {@code ownerId} (used by schedule sharing). */
+    public List<ToDoList> findOwnedLists(Integer ownerId, Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return this.toDoRepository.findAllById(ids).stream()
+                .filter(list -> list.getUser() != null && list.getUser().getId().equals(ownerId))
+                .toList();
     }
 
     /**
@@ -61,16 +81,13 @@ public class ToDoService {
         );
     }
 
-    @Cacheable(key = "#toDoId")
+    /**
+     * Readable by the owner and by active members of a shared list. Not cached:
+     * a cache keyed only by the list id would return the list without the access check.
+     */
     public ToDoResponseDto getToDoById(Integer toDoId, Integer userId){
-
-        return this.toDoMappedService.toResponse(this.toDoRepository.findByIdAndUser_Id(
-                toDoId,
-                userId
-        ).orElseThrow(
-                () -> new NotFoundException("To-do list not found")
-                )
-        );
+        return this.toDoMappedService.toResponse(
+                this.listAccessService.require(toDoId, userId, ListPermission.VIEW));
     }
 
 
@@ -113,6 +130,7 @@ public class ToDoService {
                 MessageType.TODO_LIST_UPDATED,
                 saved.getTopic()
         );
+        this.activityService.record(saved, userId, ActivityType.LIST_UPDATED, null, saved.getTopic());
         return this.toDoMappedService.toResponse(saved);
     }
 

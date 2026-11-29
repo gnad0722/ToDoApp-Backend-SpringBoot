@@ -109,4 +109,30 @@ public class ScheduleService {
                 status
         );
     }
+
+    /**
+     * Reminder for a member of shared lists that start today: in-app notification
+     * per list plus one email. Unlike {@link #sendDailyReminder}, it does not change
+     * the schedule status, which tracks the owner's reminder.
+     */
+    public void sendMemberReminder(Integer memberId, String memberEmail, List<ToDoList> toDoLists) {
+        for (ToDoList toDoList : toDoLists) {
+            try {
+                notificationService.notify(
+                        memberId,
+                        MessageType.TODO_LIST_DUE,
+                        toDoList.getTopic());
+            } catch (Exception e) {
+                log.error("In-app reminder failed for member {} of to-do list {}", memberId, toDoList.getId(), e);
+            }
+        }
+        try {
+            notificationService.sendEmailMessage(
+                    memberEmail,
+                    EmailGenerator.generateDailyToDoEmail(toDoLists),
+                    "Your Shared Task List Today");
+        } catch (Exception e) {
+            log.error("Daily reminder email failed for member {}", memberId, e);
+        }
+    }
 }

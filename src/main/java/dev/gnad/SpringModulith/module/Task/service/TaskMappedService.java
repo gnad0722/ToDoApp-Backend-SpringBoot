@@ -60,7 +60,11 @@ public class TaskMappedService {
                 task.getExpectEnd(),
                 task.getCreatedAt(),
                 task.getLastModifiedAt(),
-                task.getToDoList().getId()
+                task.getToDoList().getId(),
+                task.getAssigneeId(),
+                task.getCreatedById(),
+                task.getCompletedById(),
+                task.getCompletedAt()
         );
     }
 

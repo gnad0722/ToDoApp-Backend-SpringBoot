@@ -39,7 +39,9 @@ public class ToDoMappedService {
                 toDoList.getNumTask(),
                 toDoList.getNumCompleteTask(),
                 toDoList.getCreatedAt(),
-                toDoList.getLastModifiedAt());
+                toDoList.getLastModifiedAt(),
+                toDoList.getUser() == null ? null : toDoList.getUser().getId(),
+                toDoList.isPrivate());
     }
 
     public ToDoList toObject (CreateToDoDto createToDoDto, Integer userId){
@@ -49,6 +51,10 @@ public class ToDoMappedService {
         if (createToDoDto.startTime() != null){
             this.policyFacade.validateDueDate(createToDoDto.startTime());
             newList.setStartTime(createToDoDto.startTime());
+        }
+
+        if (createToDoDto.isPrivate() != null){
+            newList.setPrivate(createToDoDto.isPrivate());
         }
 
         User user = this.authService.getReference(userId);
@@ -65,6 +71,10 @@ public class ToDoMappedService {
         if (updateToDoDto.startTime() != null){
             this.policyFacade.validateDueDate(updateToDoDto.startTime());
             toDoList.setStartTime(updateToDoDto.startTime());
+        }
+
+        if (updateToDoDto.isPrivate() != null){
+            toDoList.setPrivate(updateToDoDto.isPrivate());
         }
     }
 }

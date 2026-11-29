@@ -1,5 +1,6 @@
 package dev.gnad.SpringModulith.module.ToDoList.controller;
 
+import dev.gnad.SpringModulith.common.api.exception.ForbiddenException;
 import dev.gnad.SpringModulith.common.api.response.ApiResponse;
 import dev.gnad.SpringModulith.common.api.response.PageResponse;
 import dev.gnad.SpringModulith.common.provider.CurrentUserProvider;
@@ -73,12 +74,20 @@ public class ToDoController {
             );
     }
 
+    /**
+     * Lists of a user. Only that user may call it: to see someone else's day, use
+     * schedule sharing (/api/schedules/{ownerId}/day); to work on their list, be a member.
+     */
     @GetMapping("/user/{id}")
     public ResponseEntity<ApiResponse<PageResponse<ToDoResponseDto>>> findByUserId(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable("id") Integer userId,
             @RequestParam(required = false) List<String> filters,
             Pageable pageable)
     {
+        if (!userId.equals(CurrentUserProvider.getUserId(jwt))) {
+            throw new ForbiddenException("You can only list your own to-do lists");
+        }
 
         List<FilterCondition> conditions = FilterSpecification.parseFilters(filters);
 
