@@ -16,6 +16,8 @@ public enum MessageType {
 
     // Collaboration
     LIST_INVITATION,
+    INVITATION_ACCEPTED,
+    INVITATION_DECLINED,
     TASK_ASSIGNED,
     TASK_COMMENTED,
     SHARED_TASK_COMPLETED,

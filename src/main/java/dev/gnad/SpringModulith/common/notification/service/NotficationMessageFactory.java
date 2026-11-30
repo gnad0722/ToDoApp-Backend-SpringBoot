@@ -76,6 +76,16 @@ public class NotficationMessageFactory {
                     actor + " invited you to join '" + resourceName + "'."
             );
 
+            case INVITATION_ACCEPTED -> new MessageContent(
+                    "Invitation Accepted",
+                    actor + " accepted your invitation and joined '" + resourceName + "'."
+            );
+
+            case INVITATION_DECLINED -> new MessageContent(
+                    "Invitation Declined",
+                    actor + " declined your invitation to '" + resourceName + "'."
+            );
+
             case TASK_ASSIGNED -> new MessageContent(
                     "Task Assigned",
                     actor + " assigned you the task '" + resourceName + "'."

@@ -52,6 +52,14 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.success(response, "Conversation retrieved successfully"));
     }
 
+    @GetMapping("/conversations/{id}")
+    public ResponseEntity<ApiResponse<ConversationDto>> getConversation(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("id") Integer conversationId) {
+        ConversationDto response = chatService.conversation(conversationId, CurrentUserProvider.getUserId(jwt));
+        return ResponseEntity.ok(ApiResponse.success(response, "Conversation retrieved successfully"));
+    }
+
     @GetMapping("/conversations/{id}/messages")
     public ResponseEntity<ApiResponse<List<ChatMessageDto>>> getMessages(
             @AuthenticationPrincipal Jwt jwt,

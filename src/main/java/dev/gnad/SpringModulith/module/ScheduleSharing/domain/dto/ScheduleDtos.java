@@ -79,7 +79,9 @@ public final class ScheduleDtos {
             DetailLevel detailLevel,
             int totalTasks,
             Integer doneTasks,
-            List<ScheduleListDto> lists
+            List<ScheduleListDto> lists,
+            /** First later day with a visible task, or null. Lets the client point an empty day to it. */
+            LocalDate nextDate
     ) {
     }
 

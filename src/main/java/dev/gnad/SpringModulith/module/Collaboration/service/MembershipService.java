@@ -162,8 +162,10 @@ public class MembershipService {
         memberRepository.save(member);
 
         ToDoList list = member.getToDoList();
+        String username = usernameOf(userId);
         invalidateTopicAfterCommit(list.getId());
-        activityService.record(list, userId, ActivityType.MEMBER_JOINED, null, usernameOf(userId));
+        activityService.record(list, userId, ActivityType.MEMBER_JOINED, null, username);
+        notifyInviter(member, list, userId, username, MessageType.INVITATION_ACCEPTED);
 
         Integer ownerId = list.getUser().getId();
         return toSharedListDto(member, authService.findSummaries(List.of(ownerId)));
@@ -171,7 +173,28 @@ public class MembershipService {
 
     @Transactional
     public void declineInvitation(Integer invitationId, Integer userId) {
-        memberRepository.delete(getInvitation(invitationId, userId));
+        ListMember member = getInvitation(invitationId, userId);
+        ToDoList list = member.getToDoList();
+        String username = usernameOf(userId);
+        memberRepository.delete(member);
+        // Shown in the feed and pushed to open list screens, so the owner sees the pending invite go away.
+        activityService.record(list, userId, ActivityType.MEMBER_DECLINED, null, username);
+        notifyInviter(member, list, userId, username, MessageType.INVITATION_DECLINED);
+    }
+
+    /** Tells whoever sent the invitation (the list owner when unknown) how it was answered. */
+    private void notifyInviter(ListMember member, ToDoList list, Integer userId, String username, MessageType type) {
+        Integer inviterId = member.getInvitedById() != null ? member.getInvitedById() : list.getUser().getId();
+        if (inviterId == null || inviterId.equals(userId)) {
+            return;
+        }
+        notificationService.notify(
+                inviterId,
+                type,
+                list.getTopic(),
+                username,
+                // "task" without a taskId opens the list itself (see firebase-messaging-sw.js).
+                Map.of("screen", "task", "listId", String.valueOf(list.getId())));
     }
 
     @Transactional

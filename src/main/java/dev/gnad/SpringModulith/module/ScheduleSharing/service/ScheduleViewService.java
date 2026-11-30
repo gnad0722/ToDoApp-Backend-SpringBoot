@@ -4,6 +4,7 @@ import dev.gnad.SpringModulith.common.api.exception.NotFoundException;
 import dev.gnad.SpringModulith.module.Auth.service.AuthService;
 import dev.gnad.SpringModulith.module.Project.domain.entity.Project;
 import dev.gnad.SpringModulith.module.ScheduleSharing.domain.Enum.DetailLevel;
+import dev.gnad.SpringModulith.module.ScheduleSharing.domain.Enum.ShareScope;
 import dev.gnad.SpringModulith.module.ScheduleSharing.domain.dto.ScheduleDtos.*;
 import dev.gnad.SpringModulith.module.ScheduleSharing.domain.entity.ScheduleShare;
 import dev.gnad.SpringModulith.module.Task.domain.entity.Task;
@@ -41,7 +42,8 @@ public class ScheduleViewService {
     public DayScheduleDto day(Integer ownerId, Integer viewerId, LocalDate date) {
         ViewAccess access = requireAccess(ownerId, viewerId);
         LocalDateTime start = date.atStartOfDay();
-        List<Task> tasks = visibleTasks(ownerId, access, start, start.plusDays(1));
+        LocalDateTime end = start.plusDays(1);
+        List<Task> tasks = visibleTasks(ownerId, access, start, end);
 
         int total = tasks.size();
         Integer done = access.detailLevel() == DetailLevel.FULL
@@ -54,7 +56,8 @@ public class ScheduleViewService {
                 access.detailLevel(),
                 total,
                 done,
-                group(tasks, access.detailLevel()));
+                group(tasks, access.detailLevel()),
+                nextDate(ownerId, access, end));
     }
 
     @Transactional(readOnly = true)
@@ -97,6 +100,16 @@ public class ScheduleViewService {
         return taskService.findOwnerTasksBetween(ownerId, start, end, access.self()).stream()
                 .filter(t -> access.self() || access.share().includesList(t.getToDoList().getId()))
                 .toList();
+    }
+
+    /** Day of the next visible task starting at or after {@code after}; same list rules as the day view. */
+    private LocalDate nextDate(Integer ownerId, ViewAccess access, LocalDateTime after) {
+        Set<Integer> listIds = access.self() || access.share().getScope() == ShareScope.ALL
+                ? null
+                : access.share().getListIds();
+        return taskService.findNextOwnerTaskStart(ownerId, after, access.self(), listIds)
+                .map(LocalDateTime::toLocalDate)
+                .orElse(null);
     }
 
     private List<ScheduleListDto> group(List<Task> tasks, DetailLevel level) {

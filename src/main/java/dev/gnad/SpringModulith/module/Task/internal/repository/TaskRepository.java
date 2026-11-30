@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -52,4 +53,22 @@ public interface TaskRepository  extends BaseRepository<Task> {
                                      @Param("start") LocalDateTime start,
                                      @Param("end") LocalDateTime end,
                                      @Param("includePrivate") boolean includePrivate);
+
+    /**
+     * Earliest start, at or after {@code after}, of a task in the owner's lists.
+     * With {@code allLists = false} only the lists in {@code listIds} count
+     * (pass a non-empty placeholder when allLists is true).
+     */
+    @Query("""
+            select min(t.expectStart) from Task t join t.toDoList l
+            where l.user.id = :ownerId
+              and (:includePrivate = true or l.isPrivate = false)
+              and (:allLists = true or l.id in :listIds)
+              and t.expectStart >= :after
+            """)
+    LocalDateTime findNextOwnerTaskStart(@Param("ownerId") Integer ownerId,
+                                         @Param("after") LocalDateTime after,
+                                         @Param("includePrivate") boolean includePrivate,
+                                         @Param("allLists") boolean allLists,
+                                         @Param("listIds") Collection<Integer> listIds);
 }

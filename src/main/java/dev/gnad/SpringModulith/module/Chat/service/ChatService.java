@@ -185,6 +185,19 @@ public class ChatService {
         return toConversationDto(conversation, userId, authService.findSummaries(List.of(friendId)), last);
     }
 
+    /**
+     * One conversation by id, including one that has no messages yet
+     * (those are left out of {@link #conversations(Integer, Pageable)}).
+     */
+    public ConversationDto conversation(Integer conversationId, Integer userId) {
+        Conversation conversation = getParticipantConversation(conversationId, userId);
+        Integer otherId = conversation.otherUser(userId);
+        ChatMessage last = conversation.getLastMessageId() == null
+                ? null
+                : messageRepository.findById(conversation.getLastMessageId()).orElse(null);
+        return toConversationDto(conversation, userId, authService.findSummaries(List.of(otherId)), last);
+    }
+
     /** Messages older than {@code beforeMessageId} (or the latest ones), newest first. */
     public List<ChatMessageDto> history(Integer conversationId, Integer userId, Integer beforeMessageId, int size) {
         Conversation conversation = getParticipantConversation(conversationId, userId);

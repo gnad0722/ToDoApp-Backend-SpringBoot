@@ -6,6 +6,8 @@ import dev.gnad.SpringModulith.common.api.exception.NotFoundException;
 import dev.gnad.SpringModulith.common.notification.domain.MessageType;
 import dev.gnad.SpringModulith.common.notification.service.NotificationService;
 import dev.gnad.SpringModulith.common.transaction.AfterCommit;
+import dev.gnad.SpringModulith.common.websocket.publisher.RealtimePublisher;
+import dev.gnad.SpringModulith.common.websocket.publisher.SyncScope;
 import dev.gnad.SpringModulith.common.websocket.security.TopicAccessGuard;
 import dev.gnad.SpringModulith.module.Auth.domain.dto.UserSummaryDto;
 import dev.gnad.SpringModulith.module.Auth.service.AuthService;
@@ -36,19 +38,22 @@ public class ScheduleShareService {
     private final ToDoService toDoService;
     private final NotificationService notificationService;
     private final TopicAccessGuard topicAccessGuard;
+    private final RealtimePublisher realtimePublisher;
 
     public ScheduleShareService(ScheduleShareRepository shareRepository,
                                 FriendshipService friendshipService,
                                 AuthService authService,
                                 ToDoService toDoService,
                                 NotificationService notificationService,
-                                TopicAccessGuard topicAccessGuard) {
+                                TopicAccessGuard topicAccessGuard,
+                                RealtimePublisher realtimePublisher) {
         this.shareRepository = shareRepository;
         this.friendshipService = friendshipService;
         this.authService = authService;
         this.toDoService = toDoService;
         this.notificationService = notificationService;
         this.topicAccessGuard = topicAccessGuard;
+        this.realtimePublisher = realtimePublisher;
     }
 
     @Transactional
@@ -97,6 +102,8 @@ public class ScheduleShareService {
         }
         share.touch();
         shareRepository.save(share);
+        // The viewer's list and open schedule view show the new scope / detail level.
+        realtimePublisher.sync(share.getViewerId(), SyncScope.SCHEDULE_SHARES);
         return toDto(share);
     }
 
@@ -105,6 +112,7 @@ public class ScheduleShareService {
         ScheduleShare share = getOwned(shareId, ownerId);
         shareRepository.delete(share);
         invalidateAfterCommit(ownerId);
+        realtimePublisher.sync(share.getViewerId(), SyncScope.SCHEDULE_SHARES);
     }
 
     /** A viewer may also stop following someone's schedule. */
@@ -115,6 +123,8 @@ public class ScheduleShareService {
                 .orElseThrow(() -> new NotFoundException("Schedule share not found"));
         shareRepository.delete(share);
         invalidateAfterCommit(share.getOwnerId());
+        // The owner's "Shared with" list drops this viewer.
+        realtimePublisher.sync(share.getOwnerId(), SyncScope.SCHEDULE_SHARES);
     }
 
     public List<ShareDto> given(Integer ownerId) {

@@ -7,6 +7,8 @@ import dev.gnad.SpringModulith.common.notification.domain.MessageType;
 import dev.gnad.SpringModulith.common.notification.service.NotificationService;
 import dev.gnad.SpringModulith.common.ratelimit.RateLimiter;
 import dev.gnad.SpringModulith.common.websocket.presence.PresenceService;
+import dev.gnad.SpringModulith.common.websocket.publisher.RealtimePublisher;
+import dev.gnad.SpringModulith.common.websocket.publisher.SyncScope;
 import dev.gnad.SpringModulith.module.Auth.domain.dto.UserSummaryDto;
 import dev.gnad.SpringModulith.module.Auth.domain.entity.User;
 import dev.gnad.SpringModulith.module.Auth.service.AuthService;
@@ -41,19 +43,22 @@ public class FriendshipService {
     private final PresenceService presenceService;
     private final RateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
+    private final RealtimePublisher realtimePublisher;
 
     public FriendshipService(FriendshipRepository friendshipRepository,
                              AuthService authService,
                              NotificationService notificationService,
                              PresenceService presenceService,
                              RateLimiter rateLimiter,
-                             ApplicationEventPublisher eventPublisher) {
+                             ApplicationEventPublisher eventPublisher,
+                             RealtimePublisher realtimePublisher) {
         this.friendshipRepository = friendshipRepository;
         this.authService = authService;
         this.notificationService = notificationService;
         this.presenceService = presenceService;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
+        this.realtimePublisher = realtimePublisher;
     }
 
     // ---------- Checks used by other modules ----------
@@ -146,6 +151,8 @@ public class FriendshipService {
     public void deleteRequest(Integer requestId, Integer userId) {
         Friendship friendship = getPendingRequest(requestId, userId);
         friendshipRepository.delete(friendship);
+        // The other side's incoming/outgoing list must drop it too.
+        realtimePublisher.sync(friendship.otherUser(userId), SyncScope.FRIENDS);
     }
 
     public List<FriendRequestDto> incomingRequests(Integer userId) {
@@ -183,6 +190,7 @@ public class FriendshipService {
                 .orElseThrow(() -> new NotFoundException("Friend not found"));
         friendshipRepository.delete(friendship);
         eventPublisher.publishEvent(new FriendshipEndedEvent(userId, friendId, false));
+        realtimePublisher.sync(friendId, SyncScope.FRIENDS);
     }
 
     // ---------- Blocking ----------
@@ -204,6 +212,8 @@ public class FriendshipService {
         friendship.block(userId);
         friendshipRepository.save(friendship);
         eventPublisher.publishEvent(new FriendshipEndedEvent(userId, otherUserId, true));
+        // Their friend list, pending request, shares and shared lists are gone.
+        realtimePublisher.sync(otherUserId, SyncScope.FRIENDS);
     }
 
     @Transactional

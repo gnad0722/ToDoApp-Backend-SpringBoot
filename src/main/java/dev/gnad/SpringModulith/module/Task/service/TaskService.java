@@ -142,9 +142,16 @@ public class TaskService {
         return this.taskMappedService.toResponse(saved);
     }
 
+    /** Only the task's assignee or the owner of its list may complete it. */
     @Transactional
     public TaskDto markDone(Integer taskId , Integer userId){
         Task task = this.listAccessService.requireTask(taskId, userId, ListPermission.EDIT_TASKS);
+        boolean isListOwner = this.listAccessService.isOwner(task.getToDoList(), userId);
+        if (!isListOwner && !userId.equals(task.getAssigneeId())) {
+            throw new ForbiddenException(task.getAssigneeId() == null
+                    ? "Only the list owner can complete an unassigned task. Claim it first."
+                    : "Only the assignee or the list owner can complete this task");
+        }
 
         this.taskPolicyFacade.validateCanComplete(task);
 
@@ -288,6 +295,22 @@ public class TaskService {
                                             LocalDateTime end,
                                             boolean includePrivate) {
         return this.taskRepository.findOwnerTasksBetween(ownerId, start, end, includePrivate);
+    }
+
+    /**
+     * Start of the owner's next task at or after {@code after}, if any.
+     * {@code listIds} = only these lists, or null for all of the owner's lists.
+     */
+    public Optional<LocalDateTime> findNextOwnerTaskStart(Integer ownerId,
+                                                          LocalDateTime after,
+                                                          boolean includePrivate,
+                                                          Collection<Integer> listIds) {
+        boolean allLists = listIds == null;
+        if (!allLists && listIds.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(this.taskRepository.findNextOwnerTaskStart(
+                ownerId, after, includePrivate, allLists, allLists ? List.of(-1) : listIds));
     }
 
     // ---------- Helpers ----------

@@ -8,6 +8,8 @@ import dev.gnad.SpringModulith.common.notification.domain.MessageType;
 import dev.gnad.SpringModulith.common.notification.domain.dto.NotificationResponseDto;
 import dev.gnad.SpringModulith.common.notification.domain.entity.Notification;
 import dev.gnad.SpringModulith.common.notification.internal.repository.NotificationRepository;
+import dev.gnad.SpringModulith.common.websocket.publisher.RealtimePublisher;
+import dev.gnad.SpringModulith.common.websocket.publisher.SyncScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -26,15 +28,18 @@ public class NotificationService {
     private final EmailChannel emailChannel;
     private final PushNotificationChannel pushNotificationChannel;
     private final NotificationRepository notificationRepository;
+    private final RealtimePublisher realtimePublisher;
 
     public NotificationService(
             EmailChannel emailChannel,
             PushNotificationChannel pushNotificationChannel,
-            NotificationRepository notificationRepository
+            NotificationRepository notificationRepository,
+            RealtimePublisher realtimePublisher
     ) {
         this.emailChannel = emailChannel;
         this.pushNotificationChannel = pushNotificationChannel;
         this.notificationRepository = notificationRepository;
+        this.realtimePublisher = realtimePublisher;
     }
 
     public void sendEmailMessage(String recipientEmail, String htmlContent, String subject){
@@ -70,6 +75,9 @@ public class NotificationService {
                 new Notification(userId, type, content.title(), content.body()));
 
         this.pushSafely(userId, type, content, data);
+        // Open tabs refresh the badge and the data the notification is about
+        // (friend requests, shared schedules, ...), whether or not FCM is set up.
+        this.realtimePublisher.sync(userId, SyncScope.NOTIFICATIONS, type.name());
 
         return NotificationResponseDto.from(notification);
     }

@@ -19,9 +19,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
-import java.util.Collection;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class AuthService {
@@ -169,10 +167,10 @@ public class AuthService {
     /** Public profile (id, username, email) of several users at once, keyed by id. */
     public Map<Integer, UserSummaryDto> findSummaries(Collection<Integer> ids){
         if (ids == null || ids.isEmpty()) {
-            return java.util.Map.of();
+            return Map.of();
         }
-        java.util.Map<Integer, UserSummaryDto> result = new java.util.HashMap<>();
-        for (User user : this.userRepository.findAllById(new java.util.HashSet<>(ids))) {
+        Map<Integer, UserSummaryDto> result = new HashMap<>();
+        for (User user : this.userRepository.findAllById(new HashSet<>(ids))) {
             result.put(user.getId(), UserSummaryDto.from(user));
         }
         return result;
