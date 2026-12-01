@@ -4,6 +4,10 @@ A backend for personal and shared to-do lists, tasks, notes and projects, built 
 
 It provides JWT authentication with refresh tokens, password reset via email OTP, Redis caching, dynamic filtering with pagination, in-app and push notifications (Firebase Cloud Messaging), STOMP over WebSocket for live updates, and daily email reminders.
 
+**Live API:** <https://gnad-todo.duckdns.org> · Swagger UI: <https://gnad-todo.duckdns.org/swagger-ui.html>. It runs on AWS EC2 with Docker Compose behind Nginx and HTTPS. See [Deployment](#deployment-aws-ec2).
+
+**Frontend:** [ToDoApplication](https://github.com/gnad0722/ToDoApplication) (React + Vite).
+
 ## Features
 
 - **Authentication & account**
@@ -41,7 +45,8 @@ It provides JWT authentication with refresh tokens, password reset via email OTP
 | Push notifications | Firebase Admin SDK (Cloud Messaging) |
 | Email | Spring Boot Mail (SMTP) |
 | API docs | springdoc-openapi (Swagger UI) |
-| Build / infra | Maven (wrapper included), Docker Compose |
+| Build / infra | Maven (wrapper included), Docker (multi-stage build), Docker Compose |
+| Hosting | AWS EC2 (Ubuntu 24.04, Singapore), Elastic IP, Nginx reverse proxy, Let's Encrypt (Certbot), DuckDNS, GitHub Container Registry |
 
 ## Project Structure
 
@@ -156,10 +161,12 @@ The server starts on `http://localhost:8080`, and the WebSocket endpoint on `ws:
 
 ## API Documentation
 
-With the application running, open Swagger UI:
+Swagger UI and the OpenAPI spec:
 
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+| | Production | Local |
+|---|---|---|
+| Swagger UI | <https://gnad-todo.duckdns.org/swagger-ui.html> | `http://localhost:8080/swagger-ui.html` |
+| OpenAPI JSON | <https://gnad-todo.duckdns.org/v3/api-docs> | `http://localhost:8080/v3/api-docs` |
 
 Click **Authorize** and paste an access token to call protected endpoints. WebSocket destinations are not in Swagger; see [Real-time connection](#real-time-connection-websocket--stomp) below.
 
@@ -413,7 +420,7 @@ Notifications are sent for to-do list and task changes, the daily reminder, frie
 
 ## Real-time Connection (WebSocket + STOMP)
 
-Connect to `ws://<host>/ws` (or `/ws-sockjs` from a browser using SockJS) and send the access token on the STOMP `CONNECT` frame:
+Connect to `ws://<host>/ws` (production: `wss://gnad-todo.duckdns.org/ws`), or `/ws-sockjs` from a browser using SockJS, and send the access token on the STOMP `CONNECT` frame:
 
 ```text
 CONNECT
@@ -499,6 +506,235 @@ Errors use `success: false` with a message; validation errors include a field �
 5. Add a friend with `POST /api/friends/requests`; once they accept, open the WebSocket and chat.
 6. Invite the friend into a list with `POST /api/lists/{listId}/members`; after they accept, both of you can claim, assign, comment on and complete its tasks.
 7. Share your day with family using `POST /api/schedule-shares`; they open `GET /api/schedules/{yourId}/day`.
+
+## Deployment (AWS EC2)
+
+The production API runs at **<https://gnad-todo.duckdns.org>**.
+
+### Architecture
+
+```text
+Browser / frontend
+      │  HTTPS 443 (HTTP 80 redirects to HTTPS)
+      ▼
+EC2 t3.small · Ubuntu 24.04 · ap-southeast-1 · Elastic IP
+│
+├── Nginx  (Let's Encrypt certificate for gnad-todo.duckdns.org)
+│     │  proxy_pass → 127.0.0.1:8080
+│     ▼
+└── Docker Compose (private network)
+      ├── app    ghcr.io/gnad0722/todo-app:latest  (Spring Boot, 127.0.0.1:8080 only)
+      ├── db     PostgreSQL                        (not exposed)
+      └── redis  Redis                             (not exposed)
+```
+
+| Item | Choice |
+|---|---|
+| Cloud | AWS Free plan (credits), region Asia Pacific (Singapore) `ap-southeast-1` |
+| Server | EC2 `t3.small` (2 vCPU, 2 GB RAM), 20 GiB gp3, 2 GB swap |
+| Public address | Elastic IP, with DuckDNS subdomain `gnad-todo.duckdns.org` |
+| Security group | Inbound 22 (SSH, my IP), 80 and 443 (anywhere). Ports 8080, 5432 and 6379 stay closed. |
+| Image registry | GitHub Container Registry (GHCR) |
+| TLS | Let's Encrypt via Certbot, auto-renewed |
+| Time zone | `Asia/Ho_Chi_Minh` on the host and in the containers, so the midnight reminder job runs at local time |
+
+### 1. Build and push the image
+
+The [Dockerfile](Dockerfile) is a two-stage build: Maven with JDK 25 builds the jar, and `eclipse-temurin:25-jre` runs it. Build it on your machine for the x86 server and push it to GHCR (the token needs the `write:packages` scope):
+
+```bash
+echo <GITHUB_TOKEN> | docker login ghcr.io -u gnad0722 --password-stdin
+docker build --platform linux/amd64 -t ghcr.io/gnad0722/todo-app:latest .
+docker push ghcr.io/gnad0722/todo-app:latest
+```
+
+> **Firebase key:** `FirebaseConfig` reads `firebase/service-account.json` from the classpath, so the file in `src/main/resources/firebase/` is copied into the image at build time. Keep the GHCR package **private** and run `docker login ghcr.io` on the server with a `read:packages` token. If the package is public, anyone can pull the image and extract the key.
+
+### 2. Prepare the server
+
+```bash
+ssh -i todo-key.pem ubuntu@<ELASTIC_IP>
+
+sudo apt update && sudo apt upgrade -y
+sudo timedatectl set-timezone Asia/Ho_Chi_Minh
+
+# Docker + Compose plugin
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker ubuntu     # log out and back in afterwards
+
+# 2 GB swap (Java + PostgreSQL + Redis on 2 GB of RAM)
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+### 3. Run with Docker Compose
+
+On the server, everything lives in `~/todo`. Secrets go in `~/todo/.env`, which is never committed:
+
+```dotenv
+POSTGRES_DB=todo
+POSTGRES_USER=todo
+POSTGRES_PASSWORD=<long-random-string>
+MAIL_USERNAME=<gmail-address>
+MAIL_PASSWORD=<gmail-app-password>
+JWT_SECRET=<output of: openssl rand -base64 32>
+WS_ALLOWED_ORIGINS=<frontend origin, e.g. https://gnad-todo.duckdns.org>
+```
+
+`~/todo/docker-compose.yml`:
+
+```yaml
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+    mem_limit: 384m
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    mem_limit: 128m
+
+  app:
+    image: ghcr.io/gnad0722/todo-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      TZ: Asia/Ho_Chi_Minh
+      JAVA_TOOL_OPTIONS: "-Xmx768m"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:
+```
+
+- Spring Boot maps environment variables onto properties (`SPRING_DATASOURCE_URL` → `spring.datasource.url`), so they override the local values in `application.yml`.
+- The app publishes port 8080 on `127.0.0.1` only, so the internet reaches it through Nginx. The database and Redis are reachable only on the Compose network.
+- `SPRING_DOCKER_COMPOSE_ENABLED=false` stops the `spring-boot-docker-compose` dependency from trying to start containers inside the app container.
+- `-Xmx768m` and `mem_limit` keep Java and PostgreSQL within 2 GB of RAM.
+
+```bash
+cd ~/todo
+docker compose pull
+docker compose up -d
+docker compose logs -f app        # wait for "Started ...Application"
+curl -i http://localhost:8080/v3/api-docs
+```
+
+### 4. Domain, Nginx and HTTPS
+
+1. On [duckdns.org](https://www.duckdns.org), point `gnad-todo` at the Elastic IP. Check it with `nslookup gnad-todo.duckdns.org`.
+2. Install Nginx and Certbot:
+
+   ```bash
+   sudo apt install -y nginx certbot python3-certbot-nginx
+   ```
+
+3. Create `/etc/nginx/sites-available/todo`. The `Upgrade` / `Connection` headers are needed for the `/ws` WebSocket:
+
+   ```nginx
+   server {
+       listen 80;
+       server_name gnad-todo.duckdns.org;
+
+       location / {
+           proxy_pass http://127.0.0.1:8080;
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
+
+       location /ws {
+           proxy_pass http://127.0.0.1:8080;
+           proxy_http_version 1.1;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection "upgrade";
+           proxy_set_header Host $host;
+           proxy_read_timeout 3600s;
+       }
+   }
+   ```
+
+4. Enable the site and get the certificate:
+
+   ```bash
+   sudo ln -s /etc/nginx/sites-available/todo /etc/nginx/sites-enabled/
+   sudo rm /etc/nginx/sites-enabled/default
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d gnad-todo.duckdns.org   # choose: redirect HTTP -> HTTPS
+   sudo certbot renew --dry-run
+   ```
+
+### 5. Redeploy a new version (manual)
+
+CI/CD is not set up for the backend yet. To ship a change, build and push the image again (step 1), then on the server:
+
+```bash
+cd ~/todo
+docker compose pull app
+docker compose up -d app
+docker image prune -f
+```
+
+Automating this with GitHub Actions (build → push to GHCR → SSH into EC2 → `docker compose up -d app`) is on the roadmap.
+
+### Operations
+
+| Task | Command |
+|---|---|
+| Container status | `docker compose ps` |
+| App logs | `docker compose logs --tail=200 app` |
+| Memory / CPU | `docker stats`, `free -h` |
+| Nginx errors | `sudo tail -f /var/log/nginx/error.log` |
+
+Daily database backup at 02:00, keeping 7 days (`mkdir ~/backups`, then `crontab -e`):
+
+```cron
+0 2 * * * cd ~/todo && docker compose exec -T db pg_dump -U todo todo | gzip > ~/backups/todo-$(date +\%F).sql.gz && find ~/backups -mtime +7 -delete
+```
+
+**Cost:** the AWS Free plan pays for the server from credits (about $25 a month for `t3.small` + Elastic IP + 20 GB disk). A budget alert is set in Billing → Budgets. Stop the instance when it isn't needed. When the plan ends, terminate the instance, delete leftover EBS volumes and snapshots, and release the Elastic IP, which is billed even while the instance is stopped.
+
+### Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `502 Bad Gateway` | App not running or still starting | `docker compose logs app`; Spring Boot takes 10–30 s to start |
+| App killed or server freezes | Out of memory | Check swap with `free -h`, lower `-Xmx` |
+| WebSocket fails, REST works | Missing upgrade headers, or origin not allowed | Check the `/ws` block in Nginx and `WS_ALLOWED_ORIGINS` |
+| `denied` when pulling from GHCR | Server not logged in to the private package | `docker login ghcr.io` with a `read:packages` token |
+| `exec format error` | Image built for ARM | Rebuild with `--platform linux/amd64` |
+| Reminder emails at the wrong hour | Container running in UTC | Keep `TZ: Asia/Ho_Chi_Minh` in Compose |
+| SSH times out | Your IP changed | Update the port 22 rule in the security group |
 
 ## License
 
