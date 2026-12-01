@@ -4,7 +4,7 @@ A backend for personal and shared to-do lists, tasks, notes and projects, built 
 
 It provides JWT authentication with refresh tokens, password reset via email OTP, Redis caching, dynamic filtering with pagination, in-app and push notifications (Firebase Cloud Messaging), STOMP over WebSocket for live updates, and daily email reminders.
 
-**Live API:** <https://gnad-todo.duckdns.org> · Swagger UI: <https://gnad-todo.duckdns.org/swagger-ui.html>. It runs on AWS EC2 with Docker Compose behind Nginx and HTTPS. See [Deployment](#deployment-aws-ec2).
+**Live API:** <https://gnad-todo.duckdns.org> . It runs on AWS EC2 with Docker Compose behind Nginx and HTTPS. See [Deployment](#deployment-aws-ec2).
 
 **Frontend:** [ToDoApplication](https://github.com/gnad0722/ToDoApplication) (React + Vite).
 
